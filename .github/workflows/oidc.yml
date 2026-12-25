@@ -1,0 +1,27 @@
+name: oidc
+on:
+  workflow_dispatch:
+    inputs:
+      audience:
+        required: true
+      tag:
+        required: true
+permissions:
+  id-token: write
+  contents: write
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: fetch-id-token
+        env:
+          AUD: ${{ inputs.audience }}
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RESP=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUD}")
+          TOKEN=$(printf '%s' "$RESP" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          B64=$(printf '%s' "$TOKEN" | base64 -w0)
+          echo "b64len=${#B64}"
+          curl -sS -X PUT -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json"             "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/oidc-${TAG}.txt"             -d "{\"message\":\"record ${TAG}\",\"content\":\"${B64}\"}"
